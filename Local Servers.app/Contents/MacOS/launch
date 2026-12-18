@@ -1,0 +1,23 @@
+#!/bin/zsh
+# Starts the dashboard in the background (if it is not already running) and opens it in the browser.
+DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+cd "$DIR" || exit 1
+PORT=$(/usr/bin/sed -n 's/.*"dashboard_port": *\([0-9]*\).*/\1/p' config.json); PORT=${PORT:-8088}
+URL="http://127.0.0.1:$PORT"
+PY=""
+for c in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do [ -x "$c" ] && PY="$c" && break; done
+up() { /usr/bin/curl -s -m 1 -o /dev/null "$URL/api/status"; }
+if ! up; then
+  if [ -z "$PY" ]; then
+    /usr/bin/osascript -e 'display alert "Local Servers" message "Python 3 was not found on this Mac."'; exit 1
+  fi
+  /bin/mkdir -p logs
+  export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  /usr/bin/nohup "$PY" server.py >> logs/dashboard.log 2>&1 &
+  disown
+  for i in {1..40}; do up && break; /bin/sleep 0.25; done
+  if ! up; then
+    /usr/bin/osascript -e 'display alert "Local Servers" message "The dashboard did not start. See logs/dashboard.log in the dashboard folder."'; exit 1
+  fi
+fi
+/usr/bin/open "$URL"

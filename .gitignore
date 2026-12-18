@@ -1,0 +1,11 @@
+# Machine-specific settings (copy config.example.json to config.json)
+config.json
+
+# Runtime state and logs
+seen-models.json
+logs/
+
+# macOS and Python
+.DS_Store
+__pycache__/
+*.pyc

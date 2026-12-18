@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local servers</title>
+<style>
+  :root {
+    --bg: #f2f2f7; --card: #ffffff; --text: #000000; --sub: #6e6e73; --line: #e2e2e7;
+    --track: #e9e9eb; --green: #34c759; --red: #d70015; --amber: #b25000; --bar: #d1d1d6;
+    --s1: #257de0; --s2: #f47230; --grid: #ececf0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --text: #ffffff; --sub: #98989f; --line: #303033;
+      --track: #39393d; --green: #30d158; --red: #ff6961; --amber: #ffb340; --bar: #48484a;
+      --s1: #338ced; --s2: #e76624; --grid: #2a2a2d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin: 0 4px 18px; }
+  h2 { font-size: 13px; font-weight: 400; text-transform: uppercase; color: var(--sub);
+       margin: 26px 16px 7px; letter-spacing: 0.02em; }
+  .card { background: var(--card); border-radius: 12px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; min-height: 52px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .info { flex: 1; min-width: 0; }
+  .name { overflow-wrap: anywhere; }
+  .server .name { font-weight: 600; }
+  .sub { font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
+  .sub.err { color: var(--red); }
+  .sub.busy { color: var(--amber); }
+  .off-server .model .name { color: var(--sub); }
+  .note { font-size: 13px; color: var(--sub); margin: 7px 16px 0; }
+  .empty { padding: 14px 16px; color: var(--sub); font-size: 15px; }
+
+  /* iOS switch */
+  .switch {
+    flex: none; position: relative; width: 51px; height: 31px; padding: 0; border: 0;
+    border-radius: 31px; background: var(--track); cursor: pointer;
+    transition: background-color .25s ease; -webkit-tap-highlight-color: transparent;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
+    border-radius: 50%; background: #fff;
+    box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16);
+    transition: transform .25s cubic-bezier(.3,.8,.4,1);
+  }
+  .switch[aria-checked="true"] { background: var(--green); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); }
+  .switch[data-busy="1"] { animation: pulse 1.1s ease-in-out infinite; }
+  .switch:disabled { opacity: .4; cursor: default; }
+  .switch:focus-visible { outline: 3px solid #0a84ff; outline-offset: 2px; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) {
+    .switch, .switch::after { transition: none; } .switch[data-busy="1"] { animation: none; opacity: .6; }
+  }
+
+  /* performance tiles */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background: var(--card); border-radius: 12px; padding: 11px 12px 10px; min-width: 0; }
+  .tile-title { font-size: 13px; color: var(--sub); }
+  .tile-value { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2;
+                font-variant-numeric: tabular-nums; min-height: 29px; }
+  .tile-value.two { font-size: 14px; font-weight: 500; line-height: 1.05; display: flex;
+                    flex-direction: column; justify-content: center; }
+  .tile-value.two div { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .tile-value.two i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  .tile-value.two span { color: var(--sub); }
+  .tile svg { display: block; width: 100%; height: 54px; margin-top: 6px; touch-action: none; }
+  .tile .grid { stroke: var(--grid); stroke-width: 1; }
+  .tile .cross { stroke: var(--sub); stroke-width: 1; }
+  .tile path.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .tile path.area { stroke: none; opacity: .14; }
+  .tile path, .tile line { vector-effect: non-scaling-stroke; }
+  .tile-sub { font-size: 12px; color: var(--sub); margin-top: 5px; white-space: nowrap;
+              overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+  /* processes */
+  .seg { display: flex; background: var(--track); border-radius: 9px; padding: 2px; margin: 0 0 8px; }
+  .seg button { flex: 1; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 500;
+                color: var(--text); padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .prow { display: grid; grid-template-columns: minmax(0, 1fr) 58px 76px 74px; align-items: center;
+          gap: 8px; padding: 8px 12px 8px 16px; }
+  .prow + .prow { border-top: 1px solid var(--line); }
+  .prow.head { padding-top: 6px; padding-bottom: 6px; }
+  .prow.head button, .prow.head span { border: 0; background: none; padding: 4px 0; font: inherit;
+          font-size: 12px; color: var(--sub); text-transform: uppercase; letter-spacing: .02em; text-align: right; }
+  .prow.head button { cursor: pointer; }
+  .prow.head button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
+  .prow.head span:first-child { text-align: left; }
+  .pname { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pinfo { min-width: 0; }
+  .pinfo .sub { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .pinfo .sub.err { white-space: normal; }
+  .num { text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num.dim { color: var(--sub); }
+  .end { justify-self: end; border: 1px solid var(--line); background: none; color: var(--red); font: inherit;
+         font-size: 13px; font-weight: 500; padding: 4px 11px; border-radius: 14px; cursor: pointer; white-space: nowrap; }
+  .end.sure { background: var(--red); border-color: var(--red); color: var(--card); }
+  .end:disabled { color: var(--sub); cursor: default; }
+  .plain.more { color: #0a84ff; border-top: 1px solid var(--line); }
+  .seg button:focus-visible, .prow button:focus-visible { outline: 3px solid #0a84ff; outline-offset: 1px; }
+  .plain { display: block; width: 100%; padding: 14px 16px; border: 0; background: none; text-align: left;
+           font: inherit; color: var(--red); cursor: pointer; }
+  .plain:focus-visible { outline: 3px solid #0a84ff; outline-offset: -3px; }
+  #lost { display: none; color: var(--red); font-size: 13px; margin: 0 16px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Local servers</h1>
+  <div id="lost" role="alert">The dashboard is not answering. Start it again with start.command.</div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Ollama</h2>
+  <div class="card" id="ollama"></div>
+  <p class="note">A model that is on stays in memory until you switch it off.</p>
+
+  <h2>vLLM</h2>
+  <div class="card" id="vllm"></div>
+  <p class="note">Each vLLM model runs as its own server on its own port.</p>
+
+  <h2>Processes</h2>
+  <div class="seg" role="group" aria-label="Group processes">
+    <button type="button" id="view-apps" aria-pressed="true">Apps</button>
+    <button type="button" id="view-procs" aria-pressed="false">Processes</button>
+  </div>
+  <div class="card" id="procs"><div class="empty">Reading processes…</div></div>
+  <p class="note">End asks the process to quit and forces it after 3 seconds. Unsaved work in it is lost. Processes that belong to the system cannot be ended from here.</p>
+
+  <h2>Dashboard</h2>
+  <div class="card"><button type="button" id="quit" class="plain">Close the dashboard</button></div>
+  <p class="note">Servers and models that are on keep running. Open "Local Servers" again to come back.</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const local = {};   // switches the user just pressed: key -> {on, until}
+
+function gb(bytes) {
+  if (!bytes) return "";
+  const g = bytes / 1073741824;
+  return g >= 1 ? g.toFixed(1) + " GB" : Math.round(bytes / 1048576) + " MB";
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function row(cls, key, name, on, pending, lines, label, disabled) {
+  const mine = local[key];
+  if (mine && (Date.now() > mine.until || (pending == null && on === mine.on))) delete local[key];
+  const want = local[key] ? local[key].on : pending;
+  const busy = want != null && (pending != null || want !== on);
+  const r = el("div", "row " + cls);
+  const info = el("div", "info");
+  info.append(el("div", "name", name));
+  if (busy) info.append(el("div", "sub busy", want ? "Starting…" : "Stopping…"));
+  for (const [text, kind] of lines) if (text) info.append(el("div", "sub " + (kind || ""), text));
+  const sw = el("button", "switch");
+  sw.type = "button";
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-checked", String(busy ? want : on));
+  sw.setAttribute("aria-label", label);
+  if (busy) sw.dataset.busy = "1";
+  sw.disabled = !!disabled || (busy && !want);   // a starting switch can still be switched off
+  sw.onclick = () => press(key, busy ? !want : !on);
+  r.append(info, sw);
+  return r;
+}
+
+async function press(key, on) {
+  local[key] = { on, until: Date.now() + 8000 };
+  const i = key.indexOf(":");
+  const body = { kind: i < 0 ? key : key.slice(0, i), id: i < 0 ? "" : key.slice(i + 1), on };
+  if (last) render(last);
+  try {
+    const res = await fetch("/api/toggle", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) { delete local[key]; alert((await res.json()).error || "That did not work."); }
+  } catch (e) { delete local[key]; }
+  refresh();
+}
+
+function fill(box, rows, s) {
+  box.replaceChildren(...rows);
+  box.classList.toggle("off-server", !s.running);
+}
+
+let last = null;
+function render(s) {
+  last = s;
+  // Ollama
+  const o = s.ollama, orows = [];
+  const loaded = o.models.filter(x => x.on).length;
+  orows.push(row("server", "ollama-server", "Ollama server", o.running, o.pending, [
+    [!o.installed ? "Ollama was not found at the path in config.json" : "", "err"],
+    [o.running ? "On at " + o.addr + (loaded ? " · " + loaded + " model" + (loaded > 1 ? "s" : "") + " in memory" : " · no model in memory")
+               : "Off"],
+    [o.error, "err"]
+  ], "Ollama server", !o.installed));
+  if (!o.models.length) orows.push(el("div", "empty", "No Ollama models are installed."));
+  for (const x of o.models)
+    orows.push(row("model", "ollama-model:" + x.id, x.id, x.on, x.pending, [
+      [x.on ? "In memory · " + gb(x.mem) : gb(x.size) + " on disk"],
+      [x.error, "err"]
+    ], x.id, !o.installed));
+  fill($("ollama"), orows, o);
+
+  // vLLM
+  const v = s.vllm, vrows = [];
+  const running = v.models.filter(x => x.on);
+  vrows.push(row("server", "vllm-server", "vLLM server", v.running, null, [
+    [!v.installed ? "vLLM was not found at the path in config.json" : "", "err"],
+    [v.running ? running.length + " model" + (running.length > 1 ? "s" : "") + " running" + (v.mem ? " · " + gb(v.mem) : "")
+               : "Off · switching on starts " + (v.default || "the first model")],
+    [v.error, "err"]
+  ], "vLLM server", !v.installed));
+  if (!v.models.length) vrows.push(el("div", "empty", "No vLLM models found. Add one to config.json."));
+  for (const x of v.models) {
+    const state = !x.on ? gb(x.size) + (x.size ? " on disk" : "Off")
+      : (x.ready ? "Ready" : "Loading the model") + " at " + v.addr + ":" + x.port + " as " + x.name + (x.mem ? " · " + gb(x.mem) : "");
+    vrows.push(row("model", "vllm-model:" + x.id, x.id, x.on, x.pending, [
+      [state, x.on && !x.ready ? "busy" : ""], [x.error, "err"]
+    ], x.id, !v.installed));
+  }
+  fill($("vllm"), vrows, v);
+}
+
+// ---------- performance graphs ----------
+const SLOTS = 90, W = 180, H = 54;
+const NS = "http://www.w3.org/2000/svg";
+const pct = v => v == null ? "—" : Math.round(v) + "%";
+function rate(v) {
+  if (v == null) return "—";
+  if (v >= 1073741824) return (v / 1073741824).toFixed(1) + " GB/s";
+  if (v >= 1048576) return (v / 1048576).toFixed(1) + " MB/s";
+  return Math.round(v / 1024) + " KB/s";
+}
+const TILES = [
+  { id: "cpu", title: "CPU", keys: ["cpu"], max: 100, fmt: pct, sub: (p, s) => s.cores + " cores" },
+  { id: "mem", title: "Memory", keys: ["mem"], max: 100, fmt: pct, sub: p => gb(p.mem_used) + " of " + gb(p.mem_total) },
+  { id: "gpu", title: "GPU", keys: ["gpu"], max: 100, fmt: pct, sub: p => p.gpu == null ? "Not available" : "Graphics and model compute" },
+  { id: "swap", title: "Swap", keys: ["swap"], max: 100, fmt: pct, sub: p => p.swap_total ? gb(p.swap_used) + " of " + gb(p.swap_total) + " on disk" : "Not in use" },
+  { id: "net", title: "Network", keys: ["rx", "tx"], labels: ["In", "Out"], fmt: rate },
+  { id: "disk", title: "Disk", keys: ["rd", "wr"], labels: ["Read", "Write"], fmt: rate },
+];
+function svg(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+for (const t of TILES) {
+  const box = el("div", "tile");
+  t.value = el("div", "tile-value" + (t.keys.length > 1 ? " two" : ""));
+  t.subEl = el("div", "tile-sub", "…");
+  t.svg = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img" });
+  t.svg.append(svg("line", { class: "grid", x1: 0, x2: W, y1: H / 2, y2: H / 2 }),
+               svg("line", { class: "grid", x1: 0, x2: W, y1: H - .5, y2: H - .5 }));
+  t.paths = t.keys.map((k, i) => {
+    const c = `var(--s${i + 1})`;
+    const area = svg("path", { class: "area", fill: c }), line = svg("path", { class: "line", stroke: c });
+    t.svg.append(area, line);
+    return { area, line };
+  });
+  t.cross = svg("line", { class: "cross", y1: 0, y2: H, visibility: "hidden" });
+  t.svg.append(t.cross);
+  t.hover = null;   // how many samples back from the newest the pointer is
+  t.svg.addEventListener("pointermove", e => {
+    const r = t.svg.getBoundingClientRect();
+    t.hover = Math.round((1 - (e.clientX - r.left) / r.width) * (SLOTS - 1));
+    if (sys) drawTile(t, sys);
+  });
+  t.svg.addEventListener("pointerleave", () => { t.hover = null; if (sys) drawTile(t, sys); });
+  box.append(el("div", "tile-title", t.title), t.value, t.svg, t.subEl);
+  $("tiles").append(box);
+}
+function niceMax(v) {   // a round ceiling for a rate axis, at least 100 KB/s
+  for (const unit of [1024, 1048576, 1073741824])
+    for (const step of [1, 2, 5, 10, 20, 50, 100, 200, 500])
+      if (unit * step >= Math.max(v, 102400)) return unit * step;
+  return v;
+}
+function drawTile(t, s) {
+  const h = s.history, n = h.length;
+  if (!n) { t.value.textContent = "…"; return; }
+  const back = t.hover == null ? 0 : Math.min(Math.max(t.hover, 0), n - 1);
+  const p = h[n - 1 - back];
+  let max = t.max;
+  if (!max) { let top = 0; for (const x of h) for (const k of t.keys) top = Math.max(top, x[k] || 0); max = niceMax(top); }
+  const X = i => W - (n - 1 - i) * W / (SLOTS - 1);
+  const Y = v => H - 1 - Math.min(v || 0, max) / max * (H - 3);
+  t.keys.forEach((k, j) => {
+    let d = "";
+    h.forEach((x, i) => { d += (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(x[k]).toFixed(1); });
+    t.paths[j].line.setAttribute("d", d);
+    t.paths[j].area.setAttribute("d", d + `L${W} ${H}L${X(0).toFixed(1)} ${H}Z`);
+  });
+  if (t.hover == null) t.cross.setAttribute("visibility", "hidden");
+  else { const x = X(n - 1 - back); t.cross.setAttribute("x1", x); t.cross.setAttribute("x2", x); t.cross.setAttribute("visibility", "visible"); }
+  if (t.keys.length > 1) {
+    t.value.replaceChildren(...t.keys.map((k, j) => {
+      const d = el("div"), sw = el("i");
+      sw.style.background = `var(--s${j + 1})`;
+      d.append(sw, el("span", null, t.labels[j]), document.createTextNode(t.fmt(p[k])));
+      return d;
+    }));
+  } else t.value.textContent = t.fmt(p[t.keys[0]]);
+  const when = back ? Math.round(h[n - 1].t - p.t) + " s ago" : "";
+  const base = t.sub ? t.sub(p, s) : "Top of graph " + rate(max);
+  t.subEl.textContent = when ? when + " · " + base : base;
+  t.svg.setAttribute("aria-label", t.title + ", last " + Math.round(h[n - 1].t - h[0].t) + " seconds");
+}
+
+// ---------- processes ----------
+let sys = null, view = "apps", sortBy = "mem", showAll = false;
+let sure = null;          // row waiting for a second press: {key, until}
+const ending = {}, endErr = {};
+const LIMIT = 10;
+
+function groups(s) {
+  if (view === "procs")
+    return s.processes.map(p => ({ key: "p:" + p.pid, name: p.name, pids: [p.pid], cpu: p.cpu, mem: p.mem,
+      mine: p.mine && !p.self, self: p.self, sub: "PID " + p.pid + " · " + p.user + " · " + p.cmd }));
+  const by = new Map();
+  for (const p of s.processes) {
+    let g = by.get(p.app);
+    if (!g) by.set(p.app, g = { key: "a:" + p.app, name: p.app, pids: [], cpu: 0, mem: 0, mine: true, self: false, users: new Set() });
+    g.pids.push(p.pid); g.cpu += p.cpu; g.mem += p.mem; g.users.add(p.user);
+    if (!p.mine) g.mine = false;
+    if (p.self && g.pids.length === 1) g.self = true; else if (g.pids.length > 1) g.self = false;
+  }
+  for (const g of by.values()) {
+    if (g.self && g.pids.length > 1) g.self = false;
+    g.sub = (g.pids.length > 1 ? g.pids.length + " processes" : "PID " + g.pids[0]) + (g.mine ? "" : " · " + [...g.users].join(", "));
+  }
+  return [...by.values()];
+}
+
+function renderProcs(s) {
+  const all = groups(s).sort((a, b) => b[sortBy] - a[sortBy] || b.mem - a.mem);
+  const list = showAll ? all : all.slice(0, LIMIT);
+  if (sure && Date.now() > sure.until) sure = null;
+  const head = el("div", "prow head");
+  const sortBtn = (label, key) => {
+    const b = el("button", null, label + (sortBy === key ? " ↓" : ""));
+    b.type = "button"; b.setAttribute("aria-pressed", String(sortBy === key));
+    b.setAttribute("aria-label", "Sort by " + label);
+    b.onclick = () => { sortBy = key; renderProcs(sys); };
+    return b;
+  };
+  head.append(el("span", null, view === "apps" ? "App" : "Process"), sortBtn("CPU", "cpu"), sortBtn("Memory", "mem"), el("span"));
+  const rows = [head];
+  for (const g of list) {
+    const r = el("div", "prow"), info = el("div", "pinfo");
+    info.append(el("div", "pname", g.name), el("div", "sub", g.self ? g.sub + " · this dashboard" : g.sub));
+    info.title = g.sub;
+    if (endErr[g.key]) info.append(el("div", "sub err", endErr[g.key]));
+    const cpu = el("div", "num" + (g.cpu < 0.05 ? " dim" : ""), g.cpu.toFixed(1) + "%");
+    const mem = el("div", "num", gb(g.mem) || "0 MB");
+    const b = el("button", "end");
+    b.type = "button";
+    if (ending[g.key]) { b.textContent = "Ending…"; b.disabled = true; }
+    else if (!g.mine || g.self) { b.textContent = g.self ? "—" : "System"; b.disabled = true; b.style.border = "0"; }
+    else if (sure && sure.key === g.key) { b.textContent = "Sure?"; b.classList.add("sure"); b.setAttribute("aria-label", "Confirm ending " + g.name); }
+    else { b.textContent = "End"; b.setAttribute("aria-label", "End " + g.name); }
+    b.onclick = () => {
+      if (sure && sure.key === g.key) { sure = null; endGroup(g); }
+      else { sure = { key: g.key, until: Date.now() + 4000 }; renderProcs(sys); }
+    };
+    r.append(info, cpu, mem, b);
+    rows.push(r);
+  }
+  if (all.length > LIMIT) {
+    const more = el("button", "plain more", showAll ? "Show fewer" : "Show all " + all.length);
+    more.type = "button";
+    more.onclick = () => { showAll = !showAll; renderProcs(sys); };
+    rows.push(more);
+  }
+  // keep keyboard focus on the same button across redraws
+  const act = document.activeElement, box = $("procs");
+  const idx = act && box.contains(act) ? [...box.querySelectorAll("button")].indexOf(act) : -1;
+  box.replaceChildren(...rows);
+  if (idx >= 0) { const again = box.querySelectorAll("button")[idx]; if (again && !again.disabled) again.focus(); }
+}
+
+async function endGroup(g) {
+  ending[g.key] = true; delete endErr[g.key];
+  renderProcs(sys);
+  try {
+    const res = await fetch("/api/end", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
+      body: JSON.stringify({ pids: g.pids, name: g.name, by_app: view === "apps" })
+    });
+    if (!res.ok) endErr[g.key] = (await res.json()).error || "That did not work.";
+  } catch (e) { endErr[g.key] = "The dashboard did not answer."; }
+  delete ending[g.key];
+  refresh();
+}
+
+for (const v of ["apps", "procs"]) $("view-" + v).onclick = () => {
+  view = v; showAll = false; sure = null;
+  $("view-apps").setAttribute("aria-pressed", String(v === "apps"));
+  $("view-procs").setAttribute("aria-pressed", String(v === "procs"));
+  if (sys) renderProcs(sys);
+};
+
+function renderSys(s) {
+  sys = s;
+  for (const t of TILES) drawTile(t, s);
+  renderProcs(s);
+}
+
+async function refresh() {
+  try {
+    const [res, res2] = await Promise.all([fetch("/api/status", { cache: "no-store" }), fetch("/api/system", { cache: "no-store" })]);
+    render(await res.json());
+    renderSys(await res2.json());
+    $("lost").style.display = "none";
+  } catch (e) { $("lost").style.display = "block"; }
+}
+let closed = false;
+$("quit").onclick = async () => {
+  try { await fetch("/api/quit", { method: "POST", headers: { "X-Dashboard": "1" } }); } catch (e) {}
+  closed = true;
+  $("lost").textContent = "The dashboard is closed. Open \"Local Servers\" to start it again.";
+  $("lost").style.display = "block";
+};
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

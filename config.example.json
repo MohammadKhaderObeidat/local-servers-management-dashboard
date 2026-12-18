@@ -1,0 +1,25 @@
+{
+  "dashboard_port": 8088,
+  "ollama": {
+    "bin": "/usr/local/bin/ollama",
+    "host": "127.0.0.1",
+    "port": 11434,
+    "keep_alive": -1
+  },
+  "vllm": {
+    "bin": "/path/to/your/venv/bin/vllm",
+    "host": "127.0.0.1",
+    "base_port": 8000,
+    "default": "mlx-community/gemma-4-12B-it-4bit",
+    "discover_orgs": ["mlx-community"],
+    "discover_exclude": "whisper|voice|tts|embed",
+    "models": [
+      {
+        "model": "mlx-community/gemma-4-12B-it-4bit",
+        "name": "gemma-4-12b",
+        "port": 8000,
+        "args": ["--max-model-len", "32768"]
+      }
+    ]
+  }
+}
