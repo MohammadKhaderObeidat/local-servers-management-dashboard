@@ -96,3 +96,7 @@ There is no login. Anyone who can use your user account on the Mac can use the d
 | `start.command` | Same as the launcher, for the terminal or a double-click. |
 
 At run time the dashboard writes `logs/` (server logs) and `seen-models.json` (the Ollama model list from the last run). Both are ignored by git.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
